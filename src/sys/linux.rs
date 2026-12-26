@@ -1260,6 +1260,9 @@ pub struct ResourceSampler {
     history: VecDeque<ResourcePoint>,
     history_points: usize,
     next_seq: u64,
+
+    #[cfg(feature = "replay")]
+    replay: Option<VecDeque<ResourceSnapshot>>,
 }
 
 impl Default for ResourceSampler {
@@ -1279,6 +1282,13 @@ impl ResourceSampler {
             history: VecDeque::with_capacity(MAX_HISTORY_CAPACITY + 2),
             history_points: history_points.clamp(20, MAX_HISTORY_CAPACITY),
             next_seq: 0,
+
+            #[cfg(feature = "replay")]
+            replay: std::env::var_os("MONITOR_REPLAY").map(|path| {
+                let bytes = fs::read(path).expect("cannot read MONITOR_REPLAY capture");
+
+                serde_json::from_slice(&bytes).expect("invalid MONITOR_REPLAY capture")
+            }),
         }
     }
 
@@ -1301,6 +1311,17 @@ impl ResourceSampler {
         }
 
         self.last_sample_at = Some(now);
+
+        // Opt-in measurement builds only. Keep the real clock and the same
+        // duplicate-tick guard on both renderers. Never mix in live samples.
+        #[cfg(feature = "replay")]
+        if let Some(frames) = &mut self.replay {
+            return Some(
+                frames
+                    .pop_front()
+                    .expect("MONITOR_REPLAY capture exhausted"),
+            );
+        }
 
         let (cpu_total_percent, cpu_cores_percent) = fs::read_to_string("/proc/stat")
             .ok()

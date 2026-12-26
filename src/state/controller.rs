@@ -1,6 +1,5 @@
 //! 全局响应式应用控制器：管理选项卡、偏好设置、采样调度、进程树/排序/筛选、文件系统与弹窗状态。
 
-use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
@@ -865,23 +864,7 @@ impl AppController {
 
         let mut filtered = self.processes.with(|all| {
             all.iter()
-                .filter(|p| match filter {
-                    ProcessFilter::Active => p.state.is_active() || p.cpu_percent >= 0.05,
-
-                    ProcessFilter::All => true,
-
-                    ProcessFilter::Mine => p.uid == uid,
-                })
-                .filter(|p| {
-                    if query.is_empty() {
-                        return true;
-                    }
-
-                    p.name.to_lowercase().contains(&query)
-                        || p.pid.to_string().contains(&query)
-                        || p.user.to_lowercase().contains(&query)
-                        || p.cmdline.to_lowercase().contains(&query)
-                })
+                .filter(|p| p.matches_filter(filter, uid, &query))
                 .cloned()
                 .collect::<Vec<_>>()
         });
@@ -910,26 +893,7 @@ impl AppController {
 
         if let Some(spec) = sort_spec {
             list.sort_by(|a, b| {
-                let ord = match spec.key {
-                    FsSortKey::Device => a.device.to_lowercase().cmp(&b.device.to_lowercase()),
-
-                    FsSortKey::Directory => a.mount_point.cmp(&b.mount_point),
-
-                    FsSortKey::Type => a.fs_type.to_lowercase().cmp(&b.fs_type.to_lowercase()),
-
-                    FsSortKey::Total => a.total_bytes.cmp(&b.total_bytes),
-
-                    FsSortKey::Free => a.free_bytes.cmp(&b.free_bytes),
-
-                    FsSortKey::Available => a.available_bytes.cmp(&b.available_bytes),
-
-                    FsSortKey::Used => a.used_bytes.cmp(&b.used_bytes),
-
-                    FsSortKey::Percent => a
-                        .used_percent()
-                        .partial_cmp(&b.used_percent())
-                        .unwrap_or(Ordering::Equal),
-                };
+                let ord = a.compare_by(b, spec.key);
 
                 if spec.ascending { ord } else { ord.reverse() }
             });
@@ -948,46 +912,7 @@ impl ProcessTreeBuilder {
         };
 
         list.sort_by(|a, b| {
-            let ord = match spec.key {
-                ProcessSortKey::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-
-                ProcessSortKey::Cpu => a
-                    .cpu_percent
-                    .partial_cmp(&b.cpu_percent)
-                    .unwrap_or(Ordering::Equal),
-
-                ProcessSortKey::Pid => a.pid.cmp(&b.pid),
-
-                ProcessSortKey::User => a.user.to_lowercase().cmp(&b.user.to_lowercase()),
-
-                ProcessSortKey::State => a.state.label().cmp(b.state.label()),
-
-                ProcessSortKey::Memory => a.memory_bytes.cmp(&b.memory_bytes),
-
-                ProcessSortKey::VirtualMemory => a.virtual_bytes.cmp(&b.virtual_bytes),
-
-                ProcessSortKey::ResidentMemory => a.resident_bytes.cmp(&b.resident_bytes),
-
-                ProcessSortKey::SharedMemory => a.shared_bytes.cmp(&b.shared_bytes),
-
-                ProcessSortKey::DiskReadTotal => a.disk_read_total.cmp(&b.disk_read_total),
-
-                ProcessSortKey::DiskWriteTotal => a.disk_write_total.cmp(&b.disk_write_total),
-
-                ProcessSortKey::DiskReadRate => a
-                    .disk_read_rate
-                    .unwrap_or(-1.0)
-                    .partial_cmp(&b.disk_read_rate.unwrap_or(-1.0))
-                    .unwrap_or(Ordering::Equal),
-
-                ProcessSortKey::DiskWriteRate => a
-                    .disk_write_rate
-                    .unwrap_or(-1.0)
-                    .partial_cmp(&b.disk_write_rate.unwrap_or(-1.0))
-                    .unwrap_or(Ordering::Equal),
-
-                ProcessSortKey::Priority => a.nice.cmp(&b.nice),
-            };
+            let ord = a.compare_by(b, spec.key);
 
             let ord = if spec.ascending { ord } else { ord.reverse() };
 

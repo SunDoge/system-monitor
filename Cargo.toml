@@ -5,11 +5,15 @@ edition = "2024"
 publish = false
 
 [workspace]
-members = ["crates/nsh-csd", "crates/nsh-manifest", "crates/nsh-manifest-macros"]
+default-members = [".", "src/sys"]
+members = ["src/sys", "crates/nsh-csd", "crates/nsh-manifest", "crates/nsh-manifest-macros"]
+
+[features]
+replay = ["monitor-sys/replay"]
 
 [dependencies]
 env_logger = "0.11.13"
-libc = "0.2.192"
+monitor-sys = { version = "0.1.0", path = "src/sys" }
 # `default-features = false`：本仓只用 `plot`（资源页曲线/环形图）。
 # 注意 `nsh-core` 的 `webp`/`gif` 解码能力并非「不需要」，而是由 `nsh-platform-gpui` 在桌面
 # target（Linux/macOS/Windows）依赖边上直接对 `nsh-core` 开启 `features = ["animation"]`、

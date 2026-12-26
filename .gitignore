@@ -1,3 +1,4 @@
 /target
 .cursor
 .idea
+/crates/plico-monitor/target

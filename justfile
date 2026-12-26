@@ -1,6 +1,7 @@
 # 应用二进制名称与桌面应用 ID（需与 Cargo.toml 及 nsh.json 保持一致）
 name := 'system-monitor'
 appid := 'io.holo.system_monitor'
+plico-manifest := 'crates/plico-monitor/Cargo.toml'
 
 # Cargo 构建输出目录
 cargo-target-dir := env('CARGO_TARGET_DIR', 'target')
@@ -37,6 +38,18 @@ test *args:
 # 以 release 模式运行应用
 run *args:
     cargo run --release --locked --bin {{ quote(name) }} -- {{ args }}
+
+# 构建 Plico 前端
+build-plico *args:
+    cargo build --release --locked --manifest-path {{ quote(plico-manifest) }} {{ args }}
+
+# 运行 Plico 前端
+run-plico *args:
+    cargo run --release --locked --manifest-path {{ quote(plico-manifest) }} -- {{ args }}
+
+# 在独立的 Cargo 工作区测试 Plico 前端
+test-plico *args:
+    cargo test --locked --all-targets --manifest-path {{ quote(plico-manifest) }} {{ args }}
 
 # 安装二进制、图标与 desktop 文件到 ~/.local
 install-local: build

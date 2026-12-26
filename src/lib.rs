@@ -2,7 +2,7 @@
 
 pub mod manifest;
 pub mod state;
-pub mod sys;
+pub use monitor_sys as sys;
 pub mod ui;
 
 pub use manifest::Manifest;

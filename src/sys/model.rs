@@ -1,5 +1,6 @@
 //! 系统资源快照与进程/文件系统领域模型定义。
 
+use std::cmp::Ordering;
 use std::collections::VecDeque;
 use std::mem;
 use std::path::PathBuf;
@@ -437,6 +438,67 @@ pub struct ProcessEntry {
 }
 
 impl ProcessEntry {
+    /// 由调用方统一去除查询两端空白并转换为小写。
+    pub fn matches_filter(&self, filter: ProcessFilter, uid: u32, query: &str) -> bool {
+        let visible = match filter {
+            ProcessFilter::Active => self.state.is_active() || self.cpu_percent >= 0.05,
+
+            ProcessFilter::All => true,
+
+            ProcessFilter::Mine => self.uid == uid,
+        };
+
+        visible
+            && (query.is_empty()
+                || self.name.to_lowercase().contains(query)
+                || self.pid.to_string().contains(query)
+                || self.user.to_lowercase().contains(query)
+                || self.cmdline.to_lowercase().contains(query))
+    }
+
+    pub fn compare_by(&self, other: &Self, key: ProcessSortKey) -> Ordering {
+        match key {
+            ProcessSortKey::Name => self.name.to_lowercase().cmp(&other.name.to_lowercase()),
+
+            ProcessSortKey::Cpu => self
+                .cpu_percent
+                .partial_cmp(&other.cpu_percent)
+                .unwrap_or(Ordering::Equal),
+
+            ProcessSortKey::Pid => self.pid.cmp(&other.pid),
+
+            ProcessSortKey::User => self.user.to_lowercase().cmp(&other.user.to_lowercase()),
+
+            ProcessSortKey::State => self.state.label().cmp(other.state.label()),
+
+            ProcessSortKey::Memory => self.memory_bytes.cmp(&other.memory_bytes),
+
+            ProcessSortKey::VirtualMemory => self.virtual_bytes.cmp(&other.virtual_bytes),
+
+            ProcessSortKey::ResidentMemory => self.resident_bytes.cmp(&other.resident_bytes),
+
+            ProcessSortKey::SharedMemory => self.shared_bytes.cmp(&other.shared_bytes),
+
+            ProcessSortKey::DiskReadTotal => self.disk_read_total.cmp(&other.disk_read_total),
+
+            ProcessSortKey::DiskWriteTotal => self.disk_write_total.cmp(&other.disk_write_total),
+
+            ProcessSortKey::DiskReadRate => self
+                .disk_read_rate
+                .unwrap_or(-1.0)
+                .partial_cmp(&other.disk_read_rate.unwrap_or(-1.0))
+                .unwrap_or(Ordering::Equal),
+
+            ProcessSortKey::DiskWriteRate => self
+                .disk_write_rate
+                .unwrap_or(-1.0)
+                .partial_cmp(&other.disk_write_rate.unwrap_or(-1.0))
+                .unwrap_or(Ordering::Equal),
+
+            ProcessSortKey::Priority => self.nice.cmp(&other.nice),
+        }
+    }
+
     /// 优先级可读标签（不含菜单助记字母）。
     pub fn priority_label(&self) -> &'static str {
         PriorityLevel::from_nice(self.nice).label()
@@ -529,6 +591,7 @@ pub struct ProcessIdentity {
 
 /// 内存与交换空间汇总。
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[cfg_attr(feature = "replay", derive(serde::Deserialize, serde::Serialize))]
 pub struct MemoryStats {
     pub total_bytes: u64,
     pub used_bytes: u64,
@@ -562,6 +625,7 @@ impl MemoryStats {
 
 /// 单个时间点资源快照（存入环形历史缓冲区）。
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "replay", derive(serde::Deserialize, serde::Serialize))]
 pub struct ResourcePoint {
     pub seq: u64,
     pub cpu_total: f64,
@@ -579,6 +643,7 @@ pub struct ResourcePoint {
 
 /// 完整资源快照。
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "replay", derive(serde::Deserialize, serde::Serialize))]
 pub struct ResourceSnapshot {
     pub latest_seq: u64,
     pub core_count: usize,
@@ -636,6 +701,32 @@ pub struct FilesystemEntry {
 }
 
 impl FilesystemEntry {
+    pub fn compare_by(&self, other: &Self, key: FsSortKey) -> Ordering {
+        match key {
+            FsSortKey::Device => self.device.to_lowercase().cmp(&other.device.to_lowercase()),
+
+            FsSortKey::Directory => self.mount_point.cmp(&other.mount_point),
+
+            FsSortKey::Type => self
+                .fs_type
+                .to_lowercase()
+                .cmp(&other.fs_type.to_lowercase()),
+
+            FsSortKey::Total => self.total_bytes.cmp(&other.total_bytes),
+
+            FsSortKey::Free => self.free_bytes.cmp(&other.free_bytes),
+
+            FsSortKey::Available => self.available_bytes.cmp(&other.available_bytes),
+
+            FsSortKey::Used => self.used_bytes.cmp(&other.used_bytes),
+
+            FsSortKey::Percent => self
+                .used_percent()
+                .partial_cmp(&other.used_percent())
+                .unwrap_or(Ordering::Equal),
+        }
+    }
+
     pub fn used_percent(&self) -> f64 {
         let non_reserved = self.used_bytes.saturating_add(self.available_bytes);
 

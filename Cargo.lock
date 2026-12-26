@@ -3429,6 +3429,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "monitor-sys"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5733,7 +5742,7 @@ name = "system-monitor"
 version = "0.1.0"
 dependencies = [
  "env_logger",
- "libc",
+ "monitor-sys",
  "nsh-base",
  "nsh-core",
  "nsh-csd",
