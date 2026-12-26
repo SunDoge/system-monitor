@@ -127,10 +127,6 @@ impl TreeView for Monitor {
 }
 
 fn main() -> Result<(), DesktopError> {
-    plico_desktop::with_private_gpu_queue(run)
-}
-
-fn run() -> Result<(), DesktopError> {
     let options = WindowOptions::new()
         .title("系统监视器 · Plico")
         .custom_header_bar(true)
